@@ -10,6 +10,18 @@
         "mdn": {
             "type": "http",
             "url": "https://mcp.mdn.mozilla.net/"
+        },
+        "chrome-devtools": {
+            "command": "npx",
+            "args": [
+                "chrome-devtools-mcp@latest",
+                "-y",
+                "--categoryNetworkMocks",
+                "--headless",
+                "--isolated",
+                "--no-performance-crux",
+                "--screenshotFormat=webp"
+            ]
         }
     }
 }
