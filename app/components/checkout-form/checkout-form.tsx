@@ -1,8 +1,8 @@
 "use client";
 
 import type Stripe from "stripe";
-import { useState } from "react";
-import { createCheckoutSession } from "./actions";
+import { useActionState } from "react";
+import { createCheckoutSession, type CheckoutSessionResult } from "./actions";
 import getStripe from "@/utils/get-stripejs";
 import {
   EmbeddedCheckout,
@@ -11,43 +11,39 @@ import {
 
 interface CheckoutFormProps {
   uiMode: Stripe.Checkout.SessionCreateParams.UiMode;
-  beatId: string
+  beatId: string;
 }
 
 export default function CheckoutForm({ uiMode, beatId }: Readonly<CheckoutFormProps>) {
-  const [clientSecret, setClientSecret] = useState<string | null>(null);
+  const [state, formAction, isPending] = useActionState<CheckoutSessionResult | null>(
+    () => createCheckoutSession(beatId),
+    null,
+  );
 
-  const formAction = async (data: FormData): Promise<void> => {
-    const uiMode = data.get(
-      "uiMode",
-    ) as Stripe.Checkout.SessionCreateParams.UiMode;
+  const clientSecret = uiMode === "embedded" ? state?.clientSecret : undefined;
 
-    // Pass uiMode to define url parameters conditionally
-    const { client_secret } = await createCheckoutSession(beatId.toString());
-
-    if (uiMode === "embedded") return setClientSecret(client_secret);
-  };
+  if (clientSecret) {
+    return (
+      <EmbeddedCheckoutProvider stripe={getStripe()} options={{ clientSecret }}>
+        <EmbeddedCheckout />
+      </EmbeddedCheckoutProvider>
+    );
+  }
 
   return (
-    <>
-      <p>Beat ID: {beatId}</p>
-      <form action={formAction}>
-        <input type="hidden" name="uiMode" value={uiMode} />
-        <button
-          className="bg-blue-300 hover:bg-blue-700 text-white font-bold py-2 px-4 rounded"
-          type="submit"
-        >
-          Purchase
-        </button>
-      </form>
-      {clientSecret ? (
-        <EmbeddedCheckoutProvider
-          stripe={getStripe()}
-          options={{ clientSecret }}
-        >
-          <EmbeddedCheckout />
-        </EmbeddedCheckoutProvider>
-      ) : null}
-    </>
+    <form action={formAction}>
+      <button
+        className="bg-blue-300 hover:bg-blue-700 disabled:opacity-50 text-white font-bold py-2 px-4 rounded"
+        type="submit"
+        disabled={isPending}
+      >
+        {isPending ? "Loading…" : "Purchase"}
+      </button>
+      {state?.error && (
+        <p role="alert" className="mt-3 text-sm text-red-600">
+          {state.error}
+        </p>
+      )}
+    </form>
   );
 }
