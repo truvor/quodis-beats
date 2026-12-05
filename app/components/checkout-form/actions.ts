@@ -28,6 +28,9 @@ export async function createCheckoutSession(
 ): Promise<CheckoutSessionResult> {
   try {
     const supabase = await createClient();
+    const { data: { user } } = await supabase.auth.getUser();
+    if (!user) return { error: "Please log in to purchase." };
+
     const { data: beat, error } = await supabase
       .from("beats")
       .select("id, name, description, price")
@@ -44,6 +47,9 @@ export async function createCheckoutSession(
         mode: "payment",
         ui_mode: "embedded",
         return_url: `${origin}/admin/purchase/result?session_id={CHECKOUT_SESSION_ID}`,
+        // The webhook uses these to record the purchase and email the buyer.
+        client_reference_id: user.id,
+        ...(user.email ? { customer_email: user.email } : {}),
         metadata: {
           beat_id: String(beat.id),
           contract_type: "lease", // lease | buy | exclusive
