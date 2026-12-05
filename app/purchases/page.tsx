@@ -1,0 +1,85 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { redirect } from "next/navigation";
+import { createClient } from "@/utils/supabase/server";
+import { downloadPath, isTier, TIER_FORMATS } from "@/lib/downloads";
+import { orderNumber } from "@/lib/order-number";
+
+export const metadata: Metadata = {
+  title: "My purchases | Quodis Beats",
+  robots: { index: false, follow: false },
+};
+
+type PurchaseRow = {
+  id: string;
+  tier: string;
+  license_url: string | null;
+  created_at: string;
+  beats: { name: string } | { name: string }[] | null;
+};
+
+export default async function PurchasesPage() {
+  const supabase = await createClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) redirect("/login");
+
+  const { data, error } = await supabase
+    .from("purchases")
+    .select("id, tier, license_url, created_at, beats(name)")
+    .order("created_at", { ascending: false });
+  if (error) throw new Error(`Failed to load purchases: ${error.message}`);
+  const purchases = (data ?? []) as PurchaseRow[];
+
+  return (
+    <div className="max-w-2xl mx-auto px-4 md:px-0 py-8">
+      <h1 className="text-2xl font-bold text-gray-900">My purchases</h1>
+
+      {purchases.length === 0 ? (
+        <p className="mt-6 text-gray-600">
+          No purchases yet. <Link href="/" className="underline">Browse beats</Link>
+        </p>
+      ) : (
+        <ul className="mt-6 flex flex-col gap-4">
+          {purchases.map((purchase) => {
+            const beat = Array.isArray(purchase.beats) ? purchase.beats[0] : purchase.beats;
+            const tier = isTier(purchase.tier) ? purchase.tier : "lease";
+            return (
+              <li key={purchase.id} className="bg-white rounded-lg shadow-sm border border-gray-200 p-5">
+                <h2 className="text-lg font-semibold text-gray-900">{beat?.name ?? "Beat"}</h2>
+                <p className="text-sm text-gray-600">
+                  {tier} license · Order {orderNumber(purchase.id)} ·{" "}
+                  <time dateTime={purchase.created_at}>
+                    {new Date(purchase.created_at).toLocaleDateString("en-US", { dateStyle: "medium" })}
+                  </time>
+                </p>
+                <div className="mt-4 flex flex-wrap gap-3">
+                  {TIER_FORMATS[tier].map((format) => (
+                    <a
+                      key={format}
+                      href={downloadPath(purchase.id, format)}
+                      className="bg-gray-900 hover:bg-gray-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 text-white font-semibold py-2 px-4 rounded"
+                    >
+                      Download {format.toUpperCase()}
+                      <span className="sr-only"> for {beat?.name ?? "this beat"}</span>
+                    </a>
+                  ))}
+                  {purchase.license_url ? (
+                    <a
+                      href={purchase.license_url}
+                      className="py-2 px-4 rounded border border-gray-300 text-gray-900 hover:bg-gray-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
+                    >
+                      License PDF
+                      <span className="sr-only"> for {beat?.name ?? "this beat"}</span>
+                    </a>
+                  ) : (
+                    <span className="py-2 text-sm text-gray-500">License is being prepared…</span>
+                  )}
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </div>
+  );
+}
