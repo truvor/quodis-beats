@@ -5,12 +5,13 @@ const SIGNED_URL_TTL_MS = 10 * 60 * 1000;
 
 /**
  * Returns a GET URL for a blob in the private store that expires in 10 minutes.
- * The private store has its own read-write token (BLOB_PRIVATE_READ_WRITE_TOKEN),
- * separate from the public store that serves covers and previews.
+ * Uses the private store "quodis-beats-private", whose token Vercel sets as
+ * BLOB_READ_WRITE_TOKEN. Covers and previews are served from the public store by URL
+ * (BLOB_STORAGE) and need no token.
  */
 export async function signPrivateBlobUrl(pathname: string): Promise<string> {
-  const token = process.env.BLOB_PRIVATE_READ_WRITE_TOKEN;
-  if (!token) throw new Error("BLOB_PRIVATE_READ_WRITE_TOKEN is not set");
+  const token = process.env.BLOB_READ_WRITE_TOKEN;
+  if (!token) throw new Error("BLOB_READ_WRITE_TOKEN is not set");
 
   const validUntil = Date.now() + SIGNED_URL_TTL_MS;
   const signedToken = await issueSignedToken({
