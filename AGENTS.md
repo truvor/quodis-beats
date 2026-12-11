@@ -17,4 +17,4 @@ No test suite yet. Done = lint, tsc, and build pass; state anything you couldn't
 
 ## Boundaries
 * Ask first: purchase/payment/webhook flow, payload sent to `contract-handler`, auth (`app/auth/`, `app/login/`), `proxy.ts`, Sentry config.
-* Never: commit secrets or `.env*`; hand-edit `package-lock.json`; use `@ts-ignore` / `eslint-disable`.
+* Never: commit secrets or `.env*` files (except `.env.example`, which holds variable names only and must stay in sync with the code); hand-edit `package-lock.json`; use `@ts-ignore` / `eslint-disable`.
