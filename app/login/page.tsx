@@ -3,6 +3,7 @@
 import { useForm } from "react-hook-form";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { authSchema, type AuthSchemaType } from "./authSchema";
 import { createClient } from "@/utils/supabase/client";
@@ -120,6 +121,12 @@ max-w-sm mx-auto`}
             {errors.password.message}
           </span>
         )}
+        <Link
+          href="/forgot-password"
+          className="self-end mt-1 text-xs text-gray-500 hover:text-gray-700 hover:underline"
+        >
+          Forgot password?
+        </Link>
       </div>
       <div className="flex justify-around w-full">
         <button
