@@ -10,7 +10,6 @@
     "email": "email dev --dir emails --port 3001"
   },
   "dependencies": {
-    "@flags-sdk/vercel": "^1.0.1",
     "@hookform/resolvers": "^5.2.2",
     "@react-email/components": "^1.0.12",
     "@react-email/render": "^2.3.1",
@@ -21,7 +20,6 @@
     "@supabase/supabase-js": "^2.120.0",
     "@vercel/blob": "^2.9.0",
     "babel-plugin-react-compiler": "^1.0.0",
-    "flags": "^4.0.3",
     "next": "16.1.1",
     "react": "19.2.3",
     "react-dom": "19.2.3",
