@@ -3,6 +3,8 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useActionState, useEffect, useRef, useState } from "react";
+import { EmbeddedCheckout, EmbeddedCheckoutProvider } from "@stripe/react-stripe-js";
+import getStripe from "@/utils/get-stripejs";
 import { formatCents } from "@/utils/stripe-helpers";
 import { licensePagePath } from "@/lib/license-links";
 import type { LicenseDeliverable } from "@/app/types/license";
@@ -16,11 +18,6 @@ const FILE_CHIPS: Record<LicenseDeliverable, string> = { mp3: "MP3", wav: "WAV",
 const focusRing =
   "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700";
 
-// Until checkout uses the chosen tier (#62), the dialog only shows the terms.
-const termsOnly: LicenseCheckoutAction = async () => ({
-  error: "Checkout with this license isn't available yet. Use Purchase on this page for now.",
-});
-
 type Props = {
   beat: { id: string; name: string; pictureUrl: string };
   options: PickerOption[];
@@ -28,7 +25,7 @@ type Props = {
   defaultOpen: boolean;
   isLoggedIn: boolean;
   loadError: boolean;
-  action?: LicenseCheckoutAction;
+  action: LicenseCheckoutAction;
 };
 
 export default function LicenseDialog({
@@ -42,8 +39,11 @@ export default function LicenseDialog({
 }: Readonly<Props>) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const [selectedId, setSelectedId] = useState(defaultTierId ?? options[0]?.id);
+  // Controlled, so a failed submit (React resets uncontrolled fields) keeps what the buyer typed.
+  const [legalName, setLegalName] = useState("");
+  const [agreed, setAgreed] = useState(false);
   const [state, formAction, isPending] = useActionState<LicenseCheckoutState, FormData>(
-    action ?? termsOnly,
+    action,
     null,
   );
 
@@ -72,6 +72,15 @@ export default function LicenseDialog({
           We couldn&apos;t load license options. Refresh to try again.
         </output>
       </div>
+    );
+  }
+
+  if (state?.clientSecret) {
+    // The dialog unmounts here; the embedded checkout renders in the page as before.
+    return (
+      <EmbeddedCheckoutProvider stripe={getStripe()} options={{ clientSecret: state.clientSecret }}>
+        <EmbeddedCheckout />
+      </EmbeddedCheckoutProvider>
     );
   }
 
@@ -194,6 +203,8 @@ export default function LicenseDialog({
                     id="legal_name"
                     name="legal_name"
                     autoComplete="name"
+                    value={legalName}
+                    onChange={(e) => setLegalName(e.target.value)}
                     required
                     minLength={2}
                     maxLength={100}
@@ -215,6 +226,8 @@ export default function LicenseDialog({
                     id="agree"
                     name="agree"
                     value="yes"
+                    checked={agreed}
+                    onChange={(e) => setAgreed(e.target.checked)}
                     required
                     aria-invalid={agreeError ? true : undefined}
                     aria-describedby={agreeError ? "agree-error" : undefined}

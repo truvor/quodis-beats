@@ -14,6 +14,7 @@ export type PickerOption = {
 
 /** What the checkout action (#62) returns to the dialog. */
 export type LicenseCheckoutState = {
+  clientSecret?: string;
   error?: string;
   fieldErrors?: Partial<Record<"legal_name" | "agree" | "license_tier_id", string>>;
 } | null;
