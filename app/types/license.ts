@@ -64,3 +64,25 @@ export type LicenseTermsSnapshot = Omit<LicenseTier, "id" | "slug" | "created_at
   price_paid_cents: number;
   licensor: Licensor;
 };
+
+/** What the store saved for a purchase made before license tiers existed. */
+export type LegacyLicenseTerms = {
+  legacy: true;
+  tier_slug: string;
+  name: string;
+  contract_template_version: "v0-hardcoded";
+  deliverables: LicenseDeliverable[];
+};
+
+/** `purchases.license_terms`: a full snapshot, a legacy marker, or null (not recorded yet). */
+export type StoredLicenseTerms = LicenseTermsSnapshot | LegacyLicenseTerms | null;
+
+/** A tier offered for one beat, with the price the buyer would pay. */
+export type LicenseOption = {
+  tier: LicenseTier;
+  priceCents: number;
+  currency: string;
+};
+
+/** One row of the terms list in the license picker and on /licenses. */
+export type LicenseTermLine = { label: string; value: string };
