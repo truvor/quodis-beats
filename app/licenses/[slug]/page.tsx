@@ -20,7 +20,7 @@ async function loadTier(slug: string) {
   return getLicenseTierBySlug(slug);
 }
 
-export async function generateMetadata({ params }: Props): Promise<Metadata> {
+export async function generateMetadata({ params }: Readonly<Props>): Promise<Metadata> {
   const tier = await loadTier((await params).slug);
   return { title: tier ? `${tier.name} license | Quodis Beats` : "License not found | Quodis Beats" };
 }
@@ -28,7 +28,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 const linkClass =
   "underline underline-offset-4 text-blue-700 hover:text-blue-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700 rounded-sm";
 
-export default async function LicenseTermsPage({ params, searchParams }: Props) {
+export default async function LicenseTermsPage({ params, searchParams }: Readonly<Props>) {
   const tier = await loadTier((await params).slug);
   if (!tier) notFound();
 

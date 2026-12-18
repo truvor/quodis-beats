@@ -10,7 +10,7 @@ type Props = {
   searchParams: Promise<{ license?: string | string[] }>;
 };
 
-export default async function PurchasePage({ params, searchParams }: Props) {
+export default async function PurchasePage({ params, searchParams }: Readonly<Props>) {
   const id = (await params).id;
   const showPicker = licensePickerEnabled();
   const openPicker = showPicker && (await searchParams).license === "open";

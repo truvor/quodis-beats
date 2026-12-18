@@ -51,15 +51,26 @@ export default function LicenseDialog({
     if (defaultOpen && options.length > 0) dialogRef.current?.showModal();
   }, [defaultOpen, options.length]);
 
+  // A click on the backdrop lands on the <dialog> itself. Esc is handled natively.
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+    const onClick = (e: MouseEvent) => {
+      if (e.target === dialog && !isPending) dialog.close();
+    };
+    dialog.addEventListener("click", onClick);
+    return () => dialog.removeEventListener("click", onClick);
+  }, [isPending]);
+
   if (loadError) {
     return (
       <div>
         <button type="button" disabled className="rounded bg-gray-300 px-4 py-2 font-bold text-gray-700">
           Choose license
         </button>
-        <p role="status" className="mt-2 text-sm text-gray-700">
+        <output className="mt-2 block text-sm text-gray-700">
           We couldn&apos;t load license options. Refresh to try again.
-        </p>
+        </output>
       </div>
     );
   }
@@ -77,10 +88,6 @@ export default function LicenseDialog({
     dialogRef.current?.close();
   }
 
-  function onBackdropClick(e: React.MouseEvent<HTMLDialogElement>) {
-    if (e.target === e.currentTarget && !isPending) close();
-  }
-
   return (
     <>
       <button
@@ -95,7 +102,6 @@ export default function LicenseDialog({
         ref={dialogRef}
         aria-labelledby="license-dialog-title"
         aria-describedby="license-dialog-desc"
-        onClick={onBackdropClick}
         onCancel={(e) => {
           if (isPending) e.preventDefault();
         }}
