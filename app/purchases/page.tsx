@@ -2,7 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { createClient } from "@/utils/supabase/server";
-import { downloadPath, isTier, TIER_FORMATS } from "@/lib/downloads";
+import type { StoredLicenseTerms } from "@/app/types/license";
+import { allowedFormats, downloadPath, licenseName } from "@/lib/downloads";
 import { orderNumber } from "@/lib/order-number";
 
 export const metadata: Metadata = {
@@ -12,7 +13,7 @@ export const metadata: Metadata = {
 
 type PurchaseRow = {
   id: string;
-  tier: string;
+  license_terms: StoredLicenseTerms;
   license_url: string | null;
   created_at: string;
   beats: { name: string } | { name: string }[] | null;
@@ -25,7 +26,7 @@ export default async function PurchasesPage() {
 
   const { data, error } = await supabase
     .from("purchases")
-    .select("id, tier, license_url, created_at, beats(name)")
+    .select("id, license_terms, license_url, created_at, beats(name)")
     .order("created_at", { ascending: false });
   if (error) throw new Error(`Failed to load purchases: ${error.message}`);
   const purchases = (data ?? []) as PurchaseRow[];
@@ -42,18 +43,18 @@ export default async function PurchasesPage() {
         <ul className="mt-6 flex flex-col gap-4">
           {purchases.map((purchase) => {
             const beat = Array.isArray(purchase.beats) ? purchase.beats[0] : purchase.beats;
-            const tier = isTier(purchase.tier) ? purchase.tier : "lease";
+            const formats = allowedFormats(purchase.license_terms);
             return (
               <li key={purchase.id} className="bg-white rounded-lg shadow-sm border border-gray-200 p-5">
                 <h2 className="text-lg font-semibold text-gray-900">{beat?.name ?? "Beat"}</h2>
                 <p className="text-sm text-gray-600">
-                  {tier} license · Order {orderNumber(purchase.id)} ·{" "}
+                  {licenseName(purchase.license_terms)} license · Order {orderNumber(purchase.id)} ·{" "}
                   <time dateTime={purchase.created_at}>
                     {new Date(purchase.created_at).toLocaleDateString("en-US", { dateStyle: "medium" })}
                   </time>
                 </p>
                 <div className="mt-4 flex flex-wrap gap-3">
-                  {TIER_FORMATS[tier].map((format) => (
+                  {formats.map((format) => (
                     <a
                       key={format}
                       href={downloadPath(purchase.id, format)}

@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { captureException } from "@sentry/nextjs";
 import { createClient } from "@/utils/supabase/server";
-import { isDownloadFormat, isTier, TIER_FORMATS } from "@/lib/downloads";
+import type { StoredLicenseTerms } from "@/app/types/license";
+import { allowedFormats, isDownloadFormat } from "@/lib/downloads";
 import { publicPreviewUrl, signPrivateBlobUrl } from "@/lib/private-blob";
 
 type BeatFiles = {
@@ -30,7 +31,7 @@ export async function GET(
   // RLS limits this to the signed-in user's own purchases.
   const { data: purchase, error } = await supabase
     .from("purchases")
-    .select("id, tier, beats(mp3_url, master_mp3_path, master_wav_path)")
+    .select("id, license_terms, beats(mp3_url, master_mp3_path, master_wav_path)")
     .eq("id", purchaseId)
     .eq("user_id", user.id)
     .maybeSingle();
@@ -38,8 +39,8 @@ export async function GET(
     return new NextResponse("Purchase not found", { status: 404 });
   }
 
-  const tier = isTier(purchase.tier) ? purchase.tier : "lease";
-  if (!TIER_FORMATS[tier].includes(format)) {
+  const terms = purchase.license_terms as StoredLicenseTerms;
+  if (!allowedFormats(terms).includes(format)) {
     return new NextResponse("This license doesn't include that file", { status: 403 });
   }
 
