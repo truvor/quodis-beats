@@ -2,12 +2,10 @@
 
 import { z } from "zod";
 import { captureException } from "@sentry/nextjs";
-import { stripe } from "@/lib/stripe";
-import { createClient } from "@/utils/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getLicenseOption } from "@/lib/license-options";
 import { licensePickerEnabled } from "@/lib/feature-flags";
-import { getRequestOrigin } from "@/lib/request-origin";
+import { createEmbeddedCheckout, loadBuyerAndBeat } from "@/lib/checkout-session";
 import type { LicenseCheckoutState } from "@/app/components/license-picker/types";
 
 // Same rule as the picker's pattern: Latin letters (accents allowed) and a few separators.
@@ -67,17 +65,9 @@ export async function createLicenseCheckoutSession(
   const { beat_id: beatId, license_tier_id: tierId, legal_name: legalName } = parsed.data;
 
   try {
-    const supabase = await createClient();
-    const { data: { user } } = await supabase.auth.getUser();
-    if (!user) return { error: "Please log in to purchase." };
-
-    const { data: beat, error } = await supabase
-      .from("beats")
-      .select("id, name, description")
-      .eq("id", beatId)
-      .maybeSingle();
-    if (error) throw new Error(`Failed to fetch beat "${beatId}": ${error.message}`);
-    if (!beat) return { error: "This beat is no longer available." };
+    const loaded = await loadBuyerAndBeat(beatId);
+    if (loaded.error !== undefined) return { error: loaded.error };
+    const { user, beat } = loaded;
 
     const option = await getLicenseOption(beatId, tierId);
     const unavailable = { error: "This license is no longer available. Please choose another." };
@@ -85,13 +75,8 @@ export async function createLicenseCheckoutSession(
     const { tier } = option;
     if (tier.is_exclusive && (await soldExclusively(beatId))) return unavailable;
 
-    const origin = await getRequestOrigin();
-    const session = await stripe.checkout.sessions.create({
-      mode: "payment",
-      ui_mode: "embedded",
-      return_url: `${origin}/admin/purchase/result?session_id={CHECKOUT_SESSION_ID}`,
-      client_reference_id: user.id,
-      ...(user.email ? { customer_email: user.email } : {}),
+    const clientSecret = await createEmbeddedCheckout({
+      user,
       metadata: {
         beat_id: String(beat.id),
         license_tier_id: tier.id,
@@ -101,23 +86,14 @@ export async function createLicenseCheckoutSession(
         // Kept for the legacy fulfillment path and the purchases.tier column.
         contract_type: tier.is_exclusive ? "exclusive" : "lease",
       },
-      line_items: [
-        {
-          quantity: 1,
-          price_data: {
-            currency: option.currency,
-            unit_amount: option.priceCents,
-            product_data: {
-              name: `${beat.name} – ${tier.name} license`,
-              ...(beat.description ? { description: beat.description } : {}),
-            },
-          },
-        },
-      ],
+      item: {
+        currency: option.currency,
+        unitAmount: option.priceCents,
+        name: `${beat.name} – ${tier.name} license`,
+        description: beat.description,
+      },
     });
-
-    if (!session.client_secret) throw new Error(`Checkout session ${session.id} has no client secret`);
-    return { clientSecret: session.client_secret };
+    return { clientSecret };
   } catch (err) {
     // No legal name in Sentry.
     captureException(err, { extra: { beatId, tierId } });
