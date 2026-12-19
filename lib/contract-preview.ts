@@ -2,6 +2,7 @@ import "server-only";
 import type { LicenseTier } from "@/app/types/license";
 import { toLicenseTermsSnapshot } from "@/lib/licenses";
 import { getLicensor } from "@/lib/licensor";
+import { postToContractHandler } from "@/lib/contract-handler";
 
 const PREVIEW_TIMEOUT_MS = 10_000;
 
@@ -18,22 +19,15 @@ const PLACEHOLDER_BUYER = { legal_name: "[Your legal name]", email: "buyer@examp
  * The internal key stays on the server.
  */
 export async function fetchSampleContract(tier: LicenseTier, beat: SampleBeat): Promise<ArrayBuffer> {
-  const base = process.env.CONTRACT_GENERATOR_URL;
-  const secret = process.env.CONTRACT_HANDLER_SECRET;
-  if (!base) throw new Error("CONTRACT_GENERATOR_URL is not set");
-  if (!secret) throw new Error("CONTRACT_HANDLER_SECRET is not set");
-
-  const response = await fetch(new URL("/contracts/preview", base), {
-    method: "POST",
-    headers: { "Content-Type": "application/json", "X-Internal-Key": secret },
-    body: JSON.stringify({
+  const response = await postToContractHandler(
+    "/contracts/preview",
+    {
       license: toLicenseTermsSnapshot(tier, getLicensor(), tier.price_cents),
       beat,
       buyer: PLACEHOLDER_BUYER,
-    }),
-    signal: AbortSignal.timeout(PREVIEW_TIMEOUT_MS),
-    cache: "no-store",
-  });
+    },
+    PREVIEW_TIMEOUT_MS,
+  );
   if (!response.ok) {
     throw new Error(`contract-handler preview failed with ${response.status}`);
   }

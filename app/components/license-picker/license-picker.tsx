@@ -3,6 +3,7 @@ import type { Beat } from "@/app/types/beat";
 import { createClient } from "@/utils/supabase/server";
 import { getLicenseOptions } from "@/lib/license-options";
 import { summarizeTerms } from "@/lib/license-terms";
+import { createLicenseCheckoutSession } from "@/app/actions/license-checkout";
 import LicenseDialog from "./license-dialog";
 import type { LicenseCheckoutAction, PickerOption } from "./types";
 
@@ -13,7 +14,7 @@ type Props = {
   beat: Pick<Beat, "id" | "name" | "picture_url">;
   defaultOpen?: boolean;
   defaultTierSlug?: string;
-  /** Checkout server action, wired in #62. Without it the dialog shows the terms only. */
+  /** Checkout server action; defaults to the tier checkout (#62). */
   action?: LicenseCheckoutAction;
 };
 
@@ -55,7 +56,7 @@ export default async function LicensePicker({ beat, defaultOpen, defaultTierSlug
       defaultOpen={defaultOpen ?? false}
       isLoggedIn={isLoggedIn}
       loadError={loadError}
-      action={action}
+      action={action ?? createLicenseCheckoutSession}
     />
   );
 }
