@@ -81,7 +81,8 @@ async function requestContract(row: ContractRow): Promise<ContractResult> {
     } catch {
       code = undefined;
     }
-    const err = new Error(`contract-handler /contracts failed: ${response.status}${code ? ` ${code}` : ""}`);
+    const detail = code ? ` ${code}` : "";
+    const err = new Error(`contract-handler /contracts failed: ${response.status}${detail}`);
     // Purchase id only; no buyer details.
     if (code === "unsupported_characters") captureException(err, { extra: { purchaseId: row.id } });
     throw err;
@@ -107,6 +108,104 @@ function readLicenseMetadata(session: Stripe.Checkout.Session) {
   return { tierId, legalName, acceptedAt };
 }
 
+type Admin = ReturnType<typeof createAdminClient>;
+type LicenseMetadata = NonNullable<ReturnType<typeof readLicenseMetadata>>;
+
+const PURCHASE_COLUMNS =
+  "id, beat_id, order_number, created_at, stripe_session_id, buyer_email, buyer_legal_name, terms_accepted_at, license_terms, license_url, license_path, email_sent_at, beats(name)";
+
+/** The tier the buyer paid for, active or not, or null for sessions without a tier. */
+async function loadPaidTier(supabase: Admin, session: Stripe.Checkout.Session, license: LicenseMetadata | null) {
+  if (!license) {
+    addBreadcrumb({ category: "fulfillment", message: "Checkout session without license tier", data: { sessionId: session.id } });
+    return null;
+  }
+  const { data, error } = await supabase.from("license_tiers").select("*").eq("id", license.tierId).maybeSingle();
+  if (error) throw new Error(`Failed to load license tier ${license.tierId}: ${error.message}`);
+  if (!data) throw new Error(`Checkout session ${session.id} names unknown tier ${license.tierId}`);
+  return data as LicenseTier;
+}
+
+/** Value for the legacy purchases.tier column. */
+function legacyTier(session: Stripe.Checkout.Session, tierRow: LicenseTier | null): "lease" | "buy" | "exclusive" {
+  if (tierRow) return tierRow.is_exclusive ? "exclusive" : "lease";
+  const contractType = session.metadata?.contract_type ?? "lease";
+  return isTier(contractType) ? contractType : "lease";
+}
+
+/** Freezes the tier's terms once; a retry after a tier edit keeps the first snapshot. */
+async function ensureTermsSnapshot(
+  supabase: Admin,
+  purchaseId: string,
+  stored: StoredLicenseTerms,
+  tierRow: LicenseTier,
+  pricePaidCents: number,
+): Promise<LicenseTermsSnapshot> {
+  if (isFullSnapshot(stored)) return stored;
+
+  const snapshot = toLicenseTermsSnapshot(tierRow, getLicensor(), pricePaidCents);
+  const { data: saved, error } = await supabase
+    .from("purchases")
+    .update({ license_terms: snapshot })
+    .eq("id", purchaseId)
+    .is("license_terms", null)
+    .select("license_terms");
+  if (error) throw new Error(`Failed to save license terms: ${error.message}`);
+  if (saved && saved.length > 0) return snapshot;
+
+  // Another delivery wrote it first: use that one.
+  const { data: current, error: readError } = await supabase
+    .from("purchases")
+    .select("license_terms")
+    .eq("id", purchaseId)
+    .single();
+  if (readError) throw new Error(`Failed to read license terms: ${readError.message}`);
+  const terms = current.license_terms as StoredLicenseTerms;
+  if (!isFullSnapshot(terms)) throw new Error(`Purchase ${purchaseId} has no license terms snapshot`);
+  return terms;
+}
+
+async function saveContract(supabase: Admin, row: ContractRow): Promise<void> {
+  const contract = await requestContract(row);
+  const { error } = await supabase
+    .from("purchases")
+    .update({
+      contract_number: contract.contract_number,
+      license_path: contract.pdf_pathname,
+      license_sha256: contract.sha256,
+      license_generated_at: new Date().toISOString(),
+    })
+    .eq("id", row.id);
+  if (error) throw new Error(`Failed to save contract: ${error.message}`);
+}
+
+async function saveLegacyLicense(supabase: Admin, beatId: string, purchaseId: string): Promise<string> {
+  const licenseUrl = await requestLicense(beatId, purchaseId);
+  const { error } = await supabase.from("purchases").update({ license_url: licenseUrl }).eq("id", purchaseId);
+  if (error) throw new Error(`Failed to save license url: ${error.message}`);
+  return licenseUrl;
+}
+
+async function sendConfirmationOnce(
+  supabase: Admin,
+  session: Stripe.Checkout.Session,
+  purchase: { id: string; buyer_email: string | null; email_sent_at: string | null },
+  beatName: string,
+  licenseUrl: string | null,
+): Promise<void> {
+  if (purchase.email_sent_at) return;
+  if (!purchase.buyer_email) throw new Error(`Checkout session ${session.id} has no buyer email`);
+
+  // The contract link in this email arrives with #56; tier purchases get the files and My purchases for now.
+  await sendPurchaseConfirmation({ to: purchase.buyer_email, purchaseId: purchase.id, beatName, licenseUrl });
+
+  const { error } = await supabase
+    .from("purchases")
+    .update({ email_sent_at: new Date().toISOString() })
+    .eq("id", purchase.id);
+  if (error) throw new Error(`Failed to mark email sent: ${error.message}`);
+}
+
 /**
  * Records a paid Checkout Session, saves its contract and sends the confirmation email.
  * Safe to run more than once for the same session: the purchase row is keyed on
@@ -123,28 +222,13 @@ export async function fulfillCheckoutSession(session: Stripe.Checkout.Session): 
     throw new Error(`Checkout session ${session.id} is missing client_reference_id or beat_id`);
   }
   const license = readLicenseMetadata(session);
-  const buyerEmail = session.customer_details?.email ?? session.customer_email ?? null;
-
   const supabase = createAdminClient();
+  const tierRow = await loadPaidTier(supabase, session, license);
 
-  let tierRow: LicenseTier | null = null;
-  if (license) {
-    // Any tier, active or not: the buyer paid for the one they picked.
-    const { data, error } = await supabase
-      .from("license_tiers")
-      .select("*")
-      .eq("id", license.tierId)
-      .maybeSingle();
-    if (error) throw new Error(`Failed to load license tier ${license.tierId}: ${error.message}`);
-    if (!data) throw new Error(`Checkout session ${session.id} names unknown tier ${license.tierId}`);
-    tierRow = data as LicenseTier;
-  } else {
-    addBreadcrumb({ category: "fulfillment", message: "Checkout session without license tier", data: { sessionId: session.id } });
-  }
-
-  const contractType = session.metadata?.contract_type ?? "lease";
-  const tier = tierRow ? (tierRow.is_exclusive ? "exclusive" : "lease") : isTier(contractType) ? contractType : "lease";
-
+  const licenseColumns =
+    license && tierRow
+      ? { license_tier_id: tierRow.id, buyer_legal_name: license.legalName, terms_accepted_at: license.acceptedAt }
+      : {};
   const { data: purchase, error: upsertError } = await supabase
     .from("purchases")
     .upsert(
@@ -152,21 +236,13 @@ export async function fulfillCheckoutSession(session: Stripe.Checkout.Session): 
         stripe_session_id: session.id,
         user_id: userId,
         beat_id: Number(beatId),
-        tier,
-        buyer_email: buyerEmail,
-        ...(license && tierRow
-          ? {
-              license_tier_id: tierRow.id,
-              buyer_legal_name: license.legalName,
-              terms_accepted_at: license.acceptedAt,
-            }
-          : {}),
+        tier: legacyTier(session, tierRow),
+        buyer_email: session.customer_details?.email ?? session.customer_email ?? null,
+        ...licenseColumns,
       },
       { onConflict: "stripe_session_id", ignoreDuplicates: false },
     )
-    .select(
-      "id, beat_id, order_number, created_at, stripe_session_id, buyer_email, buyer_legal_name, terms_accepted_at, license_terms, license_url, license_path, email_sent_at, beats(name)",
-    )
+    .select(PURCHASE_COLUMNS)
     .single();
   if (upsertError || !purchase) {
     throw new Error(`Failed to save purchase for ${session.id}: ${upsertError?.message}`);
@@ -175,71 +251,13 @@ export async function fulfillCheckoutSession(session: Stripe.Checkout.Session): 
   const beatName: string = beat?.name ?? "your beat";
 
   let licenseUrl: string | null = purchase.license_url;
-
   if (tierRow) {
-    // Freeze the terms once; a retry after a tier edit keeps the first snapshot.
-    let terms = purchase.license_terms as StoredLicenseTerms;
-    if (!isFullSnapshot(terms)) {
-      const snapshot = toLicenseTermsSnapshot(tierRow, getLicensor(), session.amount_subtotal ?? tierRow.price_cents);
-      const { data: saved, error } = await supabase
-        .from("purchases")
-        .update({ license_terms: snapshot })
-        .eq("id", purchase.id)
-        .is("license_terms", null)
-        .select("license_terms");
-      if (error) throw new Error(`Failed to save license terms: ${error.message}`);
-      if (saved && saved.length > 0) {
-        terms = snapshot;
-      } else {
-        const { data: current, error: readError } = await supabase
-          .from("purchases")
-          .select("license_terms")
-          .eq("id", purchase.id)
-          .single();
-        if (readError) throw new Error(`Failed to read license terms: ${readError.message}`);
-        terms = current.license_terms as StoredLicenseTerms;
-      }
-    }
-    if (!isFullSnapshot(terms)) throw new Error(`Purchase ${purchase.id} has no license terms snapshot`);
-
-    if (!purchase.license_path) {
-      const contract = await requestContract({ ...purchase, license_terms: terms, beatName });
-      const { error } = await supabase
-        .from("purchases")
-        .update({
-          contract_number: contract.contract_number,
-          license_path: contract.pdf_pathname,
-          license_sha256: contract.sha256,
-          license_generated_at: new Date().toISOString(),
-        })
-        .eq("id", purchase.id);
-      if (error) throw new Error(`Failed to save contract: ${error.message}`);
-    }
+    const pricePaid = session.amount_subtotal ?? tierRow.price_cents;
+    const terms = await ensureTermsSnapshot(supabase, purchase.id, purchase.license_terms, tierRow, pricePaid);
+    if (!purchase.license_path) await saveContract(supabase, { ...purchase, license_terms: terms, beatName });
   } else if (!licenseUrl) {
-    licenseUrl = await requestLicense(beatId, purchase.id);
-    const { error } = await supabase
-      .from("purchases")
-      .update({ license_url: licenseUrl })
-      .eq("id", purchase.id);
-    if (error) throw new Error(`Failed to save license url: ${error.message}`);
+    licenseUrl = await saveLegacyLicense(supabase, beatId, purchase.id);
   }
 
-  if (purchase.email_sent_at) return;
-  if (!purchase.buyer_email) {
-    throw new Error(`Checkout session ${session.id} has no buyer email`);
-  }
-
-  // The contract link in this email arrives with #56; tier purchases get the files and My purchases for now.
-  await sendPurchaseConfirmation({
-    to: purchase.buyer_email,
-    purchaseId: purchase.id,
-    beatName,
-    licenseUrl,
-  });
-
-  const { error: sentError } = await supabase
-    .from("purchases")
-    .update({ email_sent_at: new Date().toISOString() })
-    .eq("id", purchase.id);
-  if (sentError) throw new Error(`Failed to mark email sent: ${sentError.message}`);
+  await sendConfirmationOnce(supabase, session, purchase, beatName, licenseUrl);
 }
