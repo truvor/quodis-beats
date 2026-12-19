@@ -1,6 +1,5 @@
 "use server";
 
-import { headers } from "next/headers";
 import { z } from "zod";
 import { captureException } from "@sentry/nextjs";
 import { stripe } from "@/lib/stripe";
@@ -8,6 +7,7 @@ import { createClient } from "@/utils/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getLicenseOption } from "@/lib/license-options";
 import { licensePickerEnabled } from "@/lib/feature-flags";
+import { getRequestOrigin } from "@/lib/request-origin";
 import type { LicenseCheckoutState } from "@/app/components/license-picker/types";
 
 // Same rule as the picker's pattern: Latin letters (accents allowed) and a few separators.
@@ -26,15 +26,6 @@ const CheckoutForm = z.object({
 });
 
 type FieldName = "legal_name" | "agree" | "license_tier_id";
-
-async function getOrigin(): Promise<string> {
-  const headerList = await headers();
-  const origin = headerList.get("origin");
-  if (origin) return origin;
-  const host = headerList.get("x-forwarded-host") ?? headerList.get("host");
-  const proto = headerList.get("x-forwarded-proto") ?? "https";
-  return `${proto}://${host}`;
-}
 
 /** True when a paid exclusive purchase already exists for the beat. Not race-proof (#53 adds the webhook guard). */
 async function soldExclusively(beatId: string): Promise<boolean> {
@@ -94,7 +85,7 @@ export async function createLicenseCheckoutSession(
     const { tier } = option;
     if (tier.is_exclusive && (await soldExclusively(beatId))) return unavailable;
 
-    const origin = await getOrigin();
+    const origin = await getRequestOrigin();
     const session = await stripe.checkout.sessions.create({
       mode: "payment",
       ui_mode: "embedded",

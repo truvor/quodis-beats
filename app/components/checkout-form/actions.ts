@@ -1,27 +1,17 @@
 "use server";
 
 import type Stripe from "stripe";
-import { headers } from "next/headers";
 import { captureException } from "@sentry/nextjs";
 import { stripe } from "@/lib/stripe";
 import { createClient } from "@/utils/supabase/server";
 import { formatAmountForStripe } from "@/utils/stripe-helpers";
+import { getRequestOrigin } from "@/lib/request-origin";
 
 const CURRENCY = "usd";
 
 export type CheckoutSessionResult =
   | { clientSecret: string; error?: never }
   | { clientSecret?: never; error: string };
-
-async function getOrigin(): Promise<string> {
-  const headerList = await headers();
-  const origin = headerList.get("origin");
-  if (origin) return origin;
-
-  const host = headerList.get("x-forwarded-host") ?? headerList.get("host");
-  const proto = headerList.get("x-forwarded-proto") ?? "https";
-  return `${proto}://${host}`;
-}
 
 export async function createCheckoutSession(
   beatId: string,
@@ -40,7 +30,7 @@ export async function createCheckoutSession(
     if (error) throw new Error(`Failed to fetch beat "${beatId}": ${error.message}`);
     if (!beat) return { error: "This beat is no longer available." };
 
-    const origin = await getOrigin();
+    const origin = await getRequestOrigin();
 
     const session: Stripe.Checkout.Session =
       await stripe.checkout.sessions.create({

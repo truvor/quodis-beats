@@ -6,27 +6,15 @@ import { sendPurchaseConfirmation } from "@/lib/email";
 import { isTier } from "@/lib/downloads";
 import { toLicenseTermsSnapshot } from "@/lib/licenses";
 import { getLicensor } from "@/lib/licensor";
+import { postToContractHandler } from "@/lib/contract-handler";
 import type { LicenseTermsSnapshot, LicenseTier, StoredLicenseTerms } from "@/app/types/license";
 
 const CONTRACT_TIMEOUT_MS = 15_000;
-
-function contractHandlerSecret(): string {
-  const secret = process.env.CONTRACT_HANDLER_SECRET;
-  if (!secret) throw new Error("CONTRACT_HANDLER_SECRET is not set");
-  return secret;
-}
+const LEGACY_TIMEOUT_MS = 30_000;
 
 /** Legacy: asks contract-handler for the shared license PDF link (purchases made without a tier). */
 async function requestLicense(beatId: string, purchaseId: string): Promise<string> {
-  const response = await fetch(new URL("/purchase", process.env.CONTRACT_GENERATOR_URL), {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      "X-Internal-Key": contractHandlerSecret(),
-    },
-    body: JSON.stringify({ beat_id: beatId, purchase_id: purchaseId }),
-    cache: "no-store",
-  });
+  const response = await postToContractHandler("/purchase", { beat_id: beatId, purchase_id: purchaseId }, LEGACY_TIMEOUT_MS);
   if (!response.ok) {
     throw new Error(`contract-handler /purchase failed: ${response.status}`);
   }
@@ -84,13 +72,7 @@ async function requestContract(row: ContractRow): Promise<ContractResult> {
     },
   };
 
-  const response = await fetch(new URL("/contracts", process.env.CONTRACT_GENERATOR_URL), {
-    method: "POST",
-    headers: { "Content-Type": "application/json", "X-Internal-Key": contractHandlerSecret() },
-    body: JSON.stringify(body),
-    signal: AbortSignal.timeout(CONTRACT_TIMEOUT_MS),
-    cache: "no-store",
-  });
+  const response = await postToContractHandler("/contracts", body, CONTRACT_TIMEOUT_MS);
 
   if (!response.ok) {
     let code: string | undefined;
