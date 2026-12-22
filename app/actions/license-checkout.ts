@@ -44,7 +44,9 @@ export async function createLicenseCheckoutSession(
   _prev: LicenseCheckoutState,
   formData: FormData,
 ): Promise<LicenseCheckoutState> {
-  if (!licensePickerEnabled()) return { error: "Checkout with this license isn't available." };
+  if (!licensePickerEnabled()) {
+    return { error: "Checkout with this license isn't available.", code: "unavailable" };
+  }
 
   const parsed = CheckoutForm.safeParse({
     beat_id: formData.get("beat_id"),
@@ -60,17 +62,20 @@ export async function createLicenseCheckoutSession(
         fieldErrors[field] = issue.message;
       }
     }
-    return { error: "Check the highlighted fields.", fieldErrors };
+    return { error: "Check the highlighted fields.", code: "validation", fieldErrors };
   }
   const { beat_id: beatId, license_tier_id: tierId, legal_name: legalName } = parsed.data;
 
   try {
     const loaded = await loadBuyerAndBeat(beatId);
-    if (loaded.error !== undefined) return { error: loaded.error };
+    if (loaded.error !== undefined) return { error: loaded.error, code: "unavailable" };
     const { user, beat } = loaded;
 
     const option = await getLicenseOption(beatId, tierId);
-    const unavailable = { error: "This license is no longer available. Please choose another." };
+    const unavailable: LicenseCheckoutState = {
+      error: "This license is no longer available. Please choose another.",
+      code: "unavailable",
+    };
     if (!option) return unavailable;
     const { tier } = option;
     if (tier.is_exclusive && (await soldExclusively(beatId))) return unavailable;
@@ -97,6 +102,6 @@ export async function createLicenseCheckoutSession(
   } catch (err) {
     // No legal name in Sentry.
     captureException(err, { extra: { beatId, tierId } });
-    return { error: "Could not start checkout. Please try again." };
+    return { error: "Could not start checkout. Please try again.", code: "server" };
   }
 }
