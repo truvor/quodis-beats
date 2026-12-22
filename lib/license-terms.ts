@@ -1,6 +1,11 @@
-import type { LicenseDeliverable, LicenseTermLine, LicenseTermsSnapshot, LicenseTier } from "@/app/types/license";
+import type { LicenseDeliverable, LicenseTermLine, LicenseTermsSnapshot, LicenseTier, StoredLicenseTerms } from "@/app/types/license";
 
 type Terms = LicenseTier | LicenseTermsSnapshot;
+
+/** False for purchases made before license tiers, which have no terms to list. */
+export function isFullSnapshot(terms: StoredLicenseTerms): terms is LicenseTermsSnapshot {
+  return terms !== null && !("legacy" in terms);
+}
 
 const FILE_LABELS: Record<LicenseDeliverable, string> = {
   mp3: "MP3",

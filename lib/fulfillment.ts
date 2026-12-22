@@ -3,7 +3,8 @@ import type Stripe from "stripe";
 import { addBreadcrumb, captureException } from "@sentry/nextjs";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { sendPurchaseConfirmation } from "@/lib/email";
-import { isTier } from "@/lib/downloads";
+import { allowedFormats, isTier } from "@/lib/downloads";
+import { isFullSnapshot } from "@/lib/license-terms";
 import { toLicenseTermsSnapshot } from "@/lib/licenses";
 import { getLicensor } from "@/lib/licensor";
 import { postToContractHandler } from "@/lib/contract-handler";
@@ -43,10 +44,6 @@ type ContractResult = {
   template_version: string;
   created: boolean;
 };
-
-function isFullSnapshot(terms: StoredLicenseTerms): terms is LicenseTermsSnapshot {
-  return terms !== null && !("legacy" in terms);
-}
 
 /**
  * Renders and stores the buyer's contract in contract-handler (#55). The body is built
@@ -112,7 +109,7 @@ type Admin = ReturnType<typeof createAdminClient>;
 type LicenseMetadata = NonNullable<ReturnType<typeof readLicenseMetadata>>;
 
 const PURCHASE_COLUMNS =
-  "id, beat_id, order_number, created_at, stripe_session_id, buyer_email, buyer_legal_name, terms_accepted_at, license_terms, license_url, license_path, email_sent_at, beats(name)";
+  "id, beat_id, order_number, created_at, stripe_session_id, buyer_email, buyer_legal_name, terms_accepted_at, license_terms, license_url, license_path, contract_number, email_sent_at, beats(name)";
 
 /** The tier the buyer paid for, active or not, or null for sessions without a tier. */
 async function loadPaidTier(supabase: Admin, session: Stripe.Checkout.Session, license: LicenseMetadata | null) {
@@ -165,7 +162,8 @@ async function ensureTermsSnapshot(
   return terms;
 }
 
-async function saveContract(supabase: Admin, row: ContractRow): Promise<void> {
+/** Saves the contract and returns its number. */
+async function saveContract(supabase: Admin, row: ContractRow): Promise<string> {
   const contract = await requestContract(row);
   const { error } = await supabase
     .from("purchases")
@@ -177,13 +175,13 @@ async function saveContract(supabase: Admin, row: ContractRow): Promise<void> {
     })
     .eq("id", row.id);
   if (error) throw new Error(`Failed to save contract: ${error.message}`);
+  return contract.contract_number;
 }
 
-async function saveLegacyLicense(supabase: Admin, beatId: string, purchaseId: string): Promise<string> {
+async function saveLegacyLicense(supabase: Admin, beatId: string, purchaseId: string): Promise<void> {
   const licenseUrl = await requestLicense(beatId, purchaseId);
   const { error } = await supabase.from("purchases").update({ license_url: licenseUrl }).eq("id", purchaseId);
   if (error) throw new Error(`Failed to save license url: ${error.message}`);
-  return licenseUrl;
 }
 
 async function sendConfirmationOnce(
@@ -191,13 +189,19 @@ async function sendConfirmationOnce(
   session: Stripe.Checkout.Session,
   purchase: { id: string; buyer_email: string | null; email_sent_at: string | null },
   beatName: string,
-  licenseUrl: string | null,
+  contractNumber: string | null,
+  terms: StoredLicenseTerms,
 ): Promise<void> {
   if (purchase.email_sent_at) return;
   if (!purchase.buyer_email) throw new Error(`Checkout session ${session.id} has no buyer email`);
 
-  // The contract link in this email arrives with #56; tier purchases get the files and My purchases for now.
-  await sendPurchaseConfirmation({ to: purchase.buyer_email, purchaseId: purchase.id, beatName, licenseUrl });
+  await sendPurchaseConfirmation({
+    to: purchase.buyer_email,
+    purchaseId: purchase.id,
+    beatName,
+    contractNumber,
+    formats: allowedFormats(terms),
+  });
 
   const { error } = await supabase
     .from("purchases")
@@ -250,14 +254,18 @@ export async function fulfillCheckoutSession(session: Stripe.Checkout.Session): 
   const beat = Array.isArray(purchase.beats) ? purchase.beats[0] : purchase.beats;
   const beatName: string = beat?.name ?? "your beat";
 
-  let licenseUrl: string | null = purchase.license_url;
+  let contractNumber: string | null = purchase.contract_number;
+  let terms: StoredLicenseTerms = purchase.license_terms;
   if (tierRow) {
     const pricePaid = session.amount_subtotal ?? tierRow.price_cents;
-    const terms = await ensureTermsSnapshot(supabase, purchase.id, purchase.license_terms, tierRow, pricePaid);
-    if (!purchase.license_path) await saveContract(supabase, { ...purchase, license_terms: terms, beatName });
-  } else if (!licenseUrl) {
-    licenseUrl = await saveLegacyLicense(supabase, beatId, purchase.id);
+    const snapshot = await ensureTermsSnapshot(supabase, purchase.id, purchase.license_terms, tierRow, pricePaid);
+    terms = snapshot;
+    if (!purchase.license_path) {
+      contractNumber = await saveContract(supabase, { ...purchase, license_terms: snapshot, beatName });
+    }
+  } else if (!purchase.license_url) {
+    await saveLegacyLicense(supabase, beatId, purchase.id);
   }
 
-  await sendConfirmationOnce(supabase, session, purchase, beatName, licenseUrl);
+  await sendConfirmationOnce(supabase, session, purchase, beatName, contractNumber, terms);
 }

@@ -1,9 +1,9 @@
 import "server-only";
 import { Resend } from "resend";
 import PurchaseConfirmation from "@/emails/purchase-confirmation";
-import { downloadPath } from "@/lib/downloads";
+import { downloadPath, licensePath, type DownloadFormat } from "@/lib/downloads";
 import { getSiteUrl } from "@/lib/site-url";
-import { orderNumber } from "@/lib/order-number";
+import { purchaseReference } from "@/lib/order-number";
 
 let resend: Resend | null = null;
 function getResend(): Resend {
@@ -16,7 +16,9 @@ export async function sendPurchaseConfirmation(params: {
   to: string;
   purchaseId: string;
   beatName: string;
-  licenseUrl: string | null;
+  contractNumber: string | null;
+  /** Files the purchased license includes. */
+  formats: readonly DownloadFormat[];
 }): Promise<void> {
   const from = process.env.RESEND_FROM;
   if (!from) throw new Error("RESEND_FROM is not set");
@@ -30,10 +32,12 @@ export async function sendPurchaseConfirmation(params: {
       react: (
         <PurchaseConfirmation
           beatName={params.beatName}
-          orderNumber={orderNumber(params.purchaseId)}
-          mp3Url={site + downloadPath(params.purchaseId, "mp3")}
-          wavUrl={site + downloadPath(params.purchaseId, "wav")}
-          licenseUrl={params.licenseUrl}
+          reference={purchaseReference(params.purchaseId, params.contractNumber)}
+          downloads={params.formats.map((format) => ({
+            label: format.toUpperCase(),
+            url: site + downloadPath(params.purchaseId, format),
+          }))}
+          contractUrl={site + licensePath(params.purchaseId)}
           purchasesUrl={`${site}/purchases`}
         />
       ),

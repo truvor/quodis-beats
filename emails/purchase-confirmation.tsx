@@ -14,10 +14,10 @@ import {
 
 export interface PurchaseConfirmationProps {
   beatName: string;
-  orderNumber: string;
-  mp3Url: string;
-  wavUrl: string;
-  licenseUrl?: string | null;
+  /** "Contract QB-2026-000011", or "Order QB-1A2B3C4D" on old purchases. */
+  reference: string;
+  downloads: { label: string; url: string }[];
+  contractUrl: string;
   purchasesUrl: string;
 }
 
@@ -36,10 +36,9 @@ const button = {
 
 export default function PurchaseConfirmation({
   beatName,
-  orderNumber,
-  mp3Url,
-  wavUrl,
-  licenseUrl,
+  reference,
+  downloads,
+  contractUrl,
   purchasesUrl,
 }: Readonly<PurchaseConfirmationProps>) {
   return (
@@ -52,25 +51,22 @@ export default function PurchaseConfirmation({
             Thanks for your purchase
           </Heading>
           <Text style={{ fontSize: "15px", color: "#374151", lineHeight: "24px" }}>
-            Your license for <strong>{beatName}</strong> is active. Order {orderNumber}.
+            Your license for <strong>{beatName}</strong> is active. {reference}.
           </Text>
 
           <Section style={{ margin: "24px 0" }}>
-            <Button href={mp3Url} style={button}>
-              Download MP3
-            </Button>
-            <Button href={wavUrl} style={button}>
-              Download WAV
-            </Button>
+            {downloads.map((download) => (
+              <Button key={download.label} href={download.url} style={button}>
+                Download {download.label}
+              </Button>
+            ))}
           </Section>
 
-          {licenseUrl ? (
-            <Text style={{ fontSize: "15px", color: "#374151" }}>
-              <Link href={licenseUrl} style={{ color: "#2563eb" }}>
-                Download your license (PDF)
-              </Link>
-            </Text>
-          ) : null}
+          <Text style={{ fontSize: "15px", color: "#374151" }}>
+            <Link href={contractUrl} style={{ color: "#2563eb" }}>
+              Open your contract (PDF)
+            </Link>
+          </Text>
 
           <Text style={{ fontSize: "14px", color: "#6b7280", lineHeight: "22px" }}>
             You&apos;ll need to sign in to download. You can download your files again any time from{" "}
@@ -92,9 +88,11 @@ export default function PurchaseConfirmation({
 
 PurchaseConfirmation.PreviewProps = {
   beatName: "GANG",
-  orderNumber: "QB-1A2B3C4D",
-  mp3Url: "http://localhost:3000/api/downloads/00000000-0000-0000-0000-000000000000/mp3",
-  wavUrl: "http://localhost:3000/api/downloads/00000000-0000-0000-0000-000000000000/wav",
-  licenseUrl: "https://www.dropbox.com/example/license.pdf",
+  reference: "Contract QB-2026-000011",
+  downloads: [
+    { label: "MP3", url: "http://localhost:3000/api/downloads/00000000-0000-0000-0000-000000000000/mp3" },
+    { label: "WAV", url: "http://localhost:3000/api/downloads/00000000-0000-0000-0000-000000000000/wav" },
+  ],
+  contractUrl: "http://localhost:3000/api/licenses/00000000-0000-0000-0000-000000000000",
   purchasesUrl: "http://localhost:3000/purchases",
 } satisfies PurchaseConfirmationProps;
