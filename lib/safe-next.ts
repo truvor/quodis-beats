@@ -1,5 +1,5 @@
 // Any origin works here: it only has to stay the same after the path is resolved.
-const BASE = "http://same-site.invalid";
+const BASE = "https://same-site.invalid";
 
 /**
  * A path on this site to go to after login, or null. Resolving it the way browsers do
