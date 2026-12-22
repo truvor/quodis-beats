@@ -2,11 +2,12 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useActionState, useEffect, useRef, useState } from "react";
+import { startTransition, useActionState, useEffect, useRef, useState, type FormEvent } from "react";
 import { EmbeddedCheckout, EmbeddedCheckoutProvider } from "@stripe/react-stripe-js";
 import getStripe from "@/utils/get-stripejs";
 import { formatCents } from "@/utils/stripe-helpers";
 import { licensePagePath } from "@/lib/license-links";
+import { trackEvent } from "@/lib/umami";
 import type { LicenseDeliverable } from "@/app/types/license";
 import type { LicenseCheckoutAction, LicenseCheckoutState, PickerOption } from "./types";
 
@@ -17,6 +18,12 @@ const FILE_CHIPS: Record<LicenseDeliverable, string> = { mp3: "MP3", wav: "WAV",
 
 const focusRing =
   "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700";
+
+/** Opens the dialog with focus on the selected tier. */
+function showPicker(dialog: HTMLDialogElement) {
+  dialog.showModal();
+  dialog.querySelector<HTMLInputElement>('input[name="license_tier_id"]:checked')?.focus();
+}
 
 type Props = {
   beat: { id: string; name: string; pictureUrl: string };
@@ -39,17 +46,36 @@ export default function LicenseDialog({
 }: Readonly<Props>) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const [selectedId, setSelectedId] = useState(defaultTierId ?? options[0]?.id);
-  // Controlled, so a failed submit (React resets uncontrolled fields) keeps what the buyer typed.
   const [legalName, setLegalName] = useState("");
   const [agreed, setAgreed] = useState(false);
   const [state, formAction, isPending] = useActionState<LicenseCheckoutState, FormData>(
-    action,
+    async (prev, formData) => {
+      const result = await action(prev, formData);
+      // The submitted tier, in case the buyer switched while this was pending.
+      const submitted = options.find((o) => o.id === formData.get("license_tier_id"));
+      if (result?.clientSecret && submitted) {
+        trackEvent("License Checkout Start", {
+          beat_id: beat.id,
+          tier: submitted.slug,
+          price_cents: submitted.priceCents,
+        });
+      } else if (result?.error) {
+        trackEvent("License Checkout Error", {
+          tier: submitted?.slug ?? "unknown",
+          reason: result.code ?? "server",
+        });
+      }
+      return result;
+    },
     null,
   );
 
   useEffect(() => {
-    if (defaultOpen && options.length > 0) dialogRef.current?.showModal();
-  }, [defaultOpen, options.length]);
+    const dialog = dialogRef.current;
+    if (!defaultOpen || options.length === 0 || !dialog || dialog.open) return;
+    showPicker(dialog);
+    trackEvent("License Picker Open", { beat_id: beat.id, source: "gallery_link" });
+  }, [defaultOpen, options.length, beat.id]);
 
   // A click on the backdrop lands on the <dialog> itself. Esc is handled natively.
   useEffect(() => {
@@ -93,6 +119,24 @@ export default function LicenseDialog({
   const nameError = state?.fieldErrors?.legal_name;
   const agreeError = state?.fieldErrors?.agree;
 
+  // Not <form action>: React would reset the form after each try, so a failed one would tick
+  // the default tier again while the dialog still shows the buyer's choice and its price.
+  function submit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const formData = new FormData(e.currentTarget);
+    startTransition(() => formAction(formData));
+  }
+
+  function open() {
+    if (dialogRef.current) showPicker(dialogRef.current);
+    trackEvent("License Picker Open", { beat_id: beat.id, source: "beat_page" });
+  }
+
+  function select(option: PickerOption) {
+    setSelectedId(option.id);
+    trackEvent("License Tier Select", { beat_id: beat.id, tier: option.slug });
+  }
+
   function close() {
     dialogRef.current?.close();
   }
@@ -101,7 +145,7 @@ export default function LicenseDialog({
     <>
       <button
         type="button"
-        onClick={() => dialogRef.current?.showModal()}
+        onClick={open}
         className={`min-h-11 rounded bg-blue-700 px-4 py-2 font-bold text-white hover:bg-blue-800 ${focusRing}`}
       >
         Choose license
@@ -114,9 +158,11 @@ export default function LicenseDialog({
         onCancel={(e) => {
           if (isPending) e.preventDefault();
         }}
+        // Checkout unmounts the dialog without closing it, so this only runs when the buyer leaves.
+        onClose={() => trackEvent("License Picker Close", { tier: selected.slug, agreed })}
         className="m-0 mt-auto w-full max-w-none max-h-[90dvh] rounded-t-2xl bg-white p-0 text-gray-900 backdrop:bg-black/50 sm:m-auto sm:max-w-lg sm:rounded-xl motion-safe:transition motion-safe:duration-200 starting:max-sm:translate-y-full starting:sm:opacity-0"
       >
-        <form action={formAction} className="flex max-h-[90dvh] flex-col">
+        <form onSubmit={submit} className="flex max-h-[90dvh] flex-col">
           <input type="hidden" name="beat_id" value={beat.id} />
 
           <div aria-hidden="true" className="mx-auto mt-2 h-1.5 w-10 rounded-full bg-gray-300 sm:hidden" />
@@ -153,8 +199,7 @@ export default function LicenseDialog({
                       name="license_tier_id"
                       value={option.id}
                       checked={option.id === selected.id}
-                      onChange={() => setSelectedId(option.id)}
-                      autoFocus={option.id === selected.id}
+                      onChange={() => select(option)}
                       className="h-4 w-4 accent-blue-700"
                     />
                     <span className="flex-1">
@@ -189,7 +234,13 @@ export default function LicenseDialog({
                 ))}
               </dl>
               <p className="mt-3 text-sm">
-                <Link href={termsHref} target="_blank" rel="noopener" className={`text-blue-700 underline underline-offset-4 ${focusRing}`}>
+                <Link
+                  href={termsHref}
+                  target="_blank"
+                  rel="noopener"
+                  onClick={() => trackEvent("License Full Terms View", { tier: selected.slug })}
+                  className={`text-blue-700 underline underline-offset-4 ${focusRing}`}
+                >
                   View full license<span className="sr-only"> (opens in a new tab)</span>
                 </Link>
               </p>

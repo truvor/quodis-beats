@@ -12,10 +12,15 @@ export type PickerOption = {
   lines: LicenseTermLine[];
 };
 
+/** Why checkout didn't start, for analytics (#65). */
+export type LicenseCheckoutErrorCode = "validation" | "unavailable" | "server";
+
 /** What the checkout action (#62) returns to the dialog. */
 export type LicenseCheckoutState = {
   clientSecret?: string;
   error?: string;
+  /** Set whenever error is set. */
+  code?: LicenseCheckoutErrorCode;
   fieldErrors?: Partial<Record<"legal_name" | "agree" | "license_tier_id", string>>;
 } | null;
 
