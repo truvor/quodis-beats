@@ -7,6 +7,7 @@ import Link from "next/link";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { authSchema, type AuthSchemaType } from "./authSchema";
 import { createClient } from "@/utils/supabase/client";
+import { safeNextPath } from "@/lib/safe-next";
 
 export type AuthFormData = {
   email: string;
@@ -62,6 +63,12 @@ export default function LoginPage() {
         const { data: signInData, error: signInError } = await supabase.auth.signInWithPassword(data);
         if (signInError || !signInData.session) {
           setMessage({ text: signInError?.message || "Not signed in", type: "error" });
+          return;
+        }
+        const next = safeNextPath(new URLSearchParams(window.location.search).get("next"));
+        if (next) {
+          // A full page load, because next can be a file route such as /api/licenses/<id>.
+          window.location.assign(next);
           return;
         }
         router.push("/admin");

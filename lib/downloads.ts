@@ -33,3 +33,8 @@ export function licenseName(terms: StoredLicenseTerms): string {
 export function downloadPath(purchaseId: string, format: DownloadFormat): string {
   return `/api/downloads/${purchaseId}/${format}`;
 }
+
+/** Path to the buyer's contract PDF; same login check and short-lived URL as downloads. */
+export function licensePath(purchaseId: string): string {
+  return `/api/licenses/${purchaseId}`;
+}
