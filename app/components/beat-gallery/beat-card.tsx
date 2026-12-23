@@ -53,14 +53,14 @@ export default function BeatCard({
       </div>
 
       {licenseOffer === undefined && (
-        <Link className={buttonClass} href={`/admin/purchase/${beat.id}`}>
+        <Link className={buttonClass} href={`/store/${beat.id}`}>
           ${beat.price}
         </Link>
       )}
       {licenseOffer?.available === true && (
         <Link
           className={`${buttonClass} shrink-0 whitespace-nowrap`}
-          href={`/admin/purchase/${beat.id}?license=open`}
+          href={`/store/${beat.id}?license=open`}
           onClick={() => trackEvent("Beat Card Price", { beat: beat.id })}
         >
           {licenseOffer.label}
