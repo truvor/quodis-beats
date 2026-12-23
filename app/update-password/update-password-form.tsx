@@ -46,7 +46,7 @@ export default function UpdatePasswordForm() {
       setErrorText(error.message || "Couldn't update your password. Please try again.");
       return;
     }
-    router.push("/admin");
+    router.push("/store");
   });
 
   return (
