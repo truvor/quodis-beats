@@ -21,13 +21,12 @@ const nextConfig: NextConfig = {
     ],
   },
   // Old store addresses. Temporary redirects, so /admin can be reused later.
-  async redirects() {
-    return [
+  redirects: () =>
+    Promise.resolve([
       { source: "/admin", destination: "/store", permanent: false },
-      { source: "/admin/purchase/:id(\\d+)", destination: "/store/:id", permanent: false },
+      { source: String.raw`/admin/purchase/:id(\d+)`, destination: "/store/:id", permanent: false },
       { source: "/admin/purchase/result", destination: "/checkout/result", permanent: false },
-    ];
-  },
+    ]),
 };
 
 export default withSentryConfig(nextConfig, {
