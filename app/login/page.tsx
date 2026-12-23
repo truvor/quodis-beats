@@ -71,7 +71,7 @@ export default function LoginPage() {
           window.location.assign(next);
           return;
         }
-        router.push("/admin");
+        router.push("/store");
       }
     } catch (error: any) {
       setMessage({ text: error.message || "An error occurred", type: "error" });

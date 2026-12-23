@@ -102,7 +102,7 @@ export default function Navbar() {
               </Link>
             </li>
             <li>
-              <Link onClick={handleLinkClick} href="/admin">
+              <Link onClick={handleLinkClick} href="/store">
                 <span>Store</span>
               </Link>
             </li>

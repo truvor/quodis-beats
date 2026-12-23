@@ -2,7 +2,7 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/utils/supabase/server";
 import BeatGallery from "@/app/components/beat-gallery/beat-gallery";
 
-export default async function AdminPage() {
+export default async function StorePage() {
   const supabase = await createClient();
 
   const { data, error } = await supabase.auth.getUser();

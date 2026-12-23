@@ -20,6 +20,12 @@ const nextConfig: NextConfig = {
       },
     ],
   },
+  // Old store addresses. Temporary redirects, so /admin can be reused later.
+  async redirects() {
+    return [
+      { source: "/admin", destination: "/store", permanent: false },
+    ];
+  },
 };
 
 export default withSentryConfig(nextConfig, {
