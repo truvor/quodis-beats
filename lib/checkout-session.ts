@@ -38,7 +38,7 @@ export async function createEmbeddedCheckout(params: {
   const session = await stripe.checkout.sessions.create({
     mode: "payment",
     ui_mode: "embedded",
-    return_url: `${origin}/admin/purchase/result?session_id={CHECKOUT_SESSION_ID}`,
+    return_url: `${origin}/checkout/result?session_id={CHECKOUT_SESSION_ID}`,
     client_reference_id: user.id,
     ...(user.email ? { customer_email: user.email } : {}),
     metadata,

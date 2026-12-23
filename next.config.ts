@@ -25,6 +25,7 @@ const nextConfig: NextConfig = {
     return [
       { source: "/admin", destination: "/store", permanent: false },
       { source: "/admin/purchase/:id(\\d+)", destination: "/store/:id", permanent: false },
+      { source: "/admin/purchase/result", destination: "/checkout/result", permanent: false },
     ];
   },
 };
