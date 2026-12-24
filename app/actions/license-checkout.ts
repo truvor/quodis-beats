@@ -83,8 +83,6 @@ export async function createLicenseCheckoutSession(
         license_tier_slug: tier.slug,
         licensee_legal_name: legalName,
         terms_accepted_at: new Date().toISOString(),
-        // Kept for the legacy fulfillment path and the purchases.tier column.
-        contract_type: tier.is_exclusive ? "exclusive" : "lease",
       },
       item: {
         currency: option.currency,
