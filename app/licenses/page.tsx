@@ -1,10 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { notFound } from "next/navigation";
 import { getActiveLicenseTiers } from "@/lib/licenses";
 import { summarizeTerms } from "@/lib/license-terms";
 import { licensePagePath } from "@/lib/license-links";
-import { licensePickerEnabled } from "@/lib/feature-flags";
 import { formatCents } from "@/utils/stripe-helpers";
 
 export const metadata: Metadata = {
@@ -16,8 +14,6 @@ const linkClass =
   "underline underline-offset-4 text-blue-700 hover:text-blue-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700 rounded-sm";
 
 export default async function LicensesPage() {
-  if (!licensePickerEnabled()) notFound();
-
   const tiers = await getActiveLicenseTiers();
   const rows = tiers.map((tier) => ({ tier, lines: summarizeTerms(tier) }));
   const labels = rows[0]?.lines.map((line) => line.label) ?? [];

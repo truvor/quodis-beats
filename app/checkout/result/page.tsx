@@ -4,7 +4,6 @@ import { redirect } from "next/navigation";
 import { stripe } from "@/lib/stripe";
 import { createClient } from "@/utils/supabase/server";
 import { licensePagePath } from "@/lib/license-links";
-import { licensePickerEnabled } from "@/lib/feature-flags";
 
 // Fulfillment (purchase record, license, email) happens in the Stripe webhook,
 // so it completes even if the buyer closes this tab. This page only reports status.
@@ -41,12 +40,8 @@ export default async function ResultPage({
             <p className="mt-4 text-gray-900">
               <strong>{licenseTitle}</strong>
               {licensee ? <> · Licensee: {licensee}</> : null}
-              {licensePickerEnabled() && (
-                <>
-                  {" · "}
-                  <Link href={licensePagePath(tierSlug)} className="underline">View license terms</Link>
-                </>
-              )}
+              {" · "}
+              <Link href={licensePagePath(tierSlug)} className="underline">View license terms</Link>
             </p>
           )}
           <p className="mt-4 text-gray-700">
