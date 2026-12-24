@@ -4,7 +4,6 @@ import { z } from "zod";
 import { captureException } from "@sentry/nextjs";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getLicenseOption } from "@/lib/license-options";
-import { licensePickerEnabled } from "@/lib/feature-flags";
 import { createEmbeddedCheckout, loadBuyerAndBeat } from "@/lib/checkout-session";
 import type { LicenseCheckoutState } from "@/app/components/license-picker/types";
 
@@ -44,10 +43,6 @@ export async function createLicenseCheckoutSession(
   _prev: LicenseCheckoutState,
   formData: FormData,
 ): Promise<LicenseCheckoutState> {
-  if (!licensePickerEnabled()) {
-    return { error: "Checkout with this license isn't available.", code: "unavailable" };
-  }
-
   const parsed = CheckoutForm.safeParse({
     beat_id: formData.get("beat_id"),
     license_tier_id: formData.get("license_tier_id"),

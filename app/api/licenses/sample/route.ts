@@ -3,7 +3,6 @@ import { captureException } from "@sentry/nextjs";
 import { getActiveLicenseTiers } from "@/lib/licenses";
 import { getBeatTitle } from "@/lib/beat-titles";
 import { fetchSampleContract, PLACEHOLDER_BEAT, type SampleBeat } from "@/lib/contract-preview";
-import { licensePickerEnabled } from "@/lib/feature-flags";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -16,8 +15,6 @@ function notFound(message: string) {
  * Public: the sample holds no personal data. Only active tiers and real beats render (#57).
  */
 export async function GET(request: NextRequest) {
-  if (!licensePickerEnabled()) return notFound("Not found");
-
   const params = request.nextUrl.searchParams;
   const tierId = params.get("tier") ?? "";
   const beatId = params.get("beat") ?? undefined;

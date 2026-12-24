@@ -15,8 +15,7 @@ export default function BeatCard({
   licenseOffer,
 }: Readonly<{
   beat: Beat;
-  /** Set when the license picker is on; otherwise the card shows the beat's own price. */
-  licenseOffer?: LicenseOffer;
+  licenseOffer: LicenseOffer;
 }>) {
 
   const { id, isPlaying: globalIsPlaying, togglePlay } = usePlayerContext();
@@ -52,12 +51,7 @@ export default function BeatCard({
         <span className="text-xs pl-1">{beat.bpm} bpm</span>
       </div>
 
-      {licenseOffer === undefined && (
-        <Link className={buttonClass} href={`/store/${beat.id}`}>
-          ${beat.price}
-        </Link>
-      )}
-      {licenseOffer?.available === true && (
+      {licenseOffer.available ? (
         <Link
           className={`${buttonClass} shrink-0 whitespace-nowrap`}
           href={`/store/${beat.id}?license=open`}
@@ -66,8 +60,7 @@ export default function BeatCard({
           {licenseOffer.label}
           <span className="sr-only"> Choose a license for {beat.name}</span>
         </Link>
-      )}
-      {licenseOffer?.available === false && (
+      ) : (
         <span className="shrink-0 px-4 py-2 text-sm text-gray-600">Unavailable</span>
       )}
     </div>
