@@ -3,19 +3,11 @@ import type { StoredLicenseTerms } from "@/app/types/license";
 export const DOWNLOAD_FORMATS = ["mp3", "wav"] as const;
 export type DownloadFormat = (typeof DOWNLOAD_FORMATS)[number];
 
-/** Legacy `purchases.tier` values, still written by the webhook until #63. */
-export type Tier = "lease" | "buy" | "exclusive";
-const TIERS: ReadonlySet<string> = new Set<Tier>(["lease", "buy", "exclusive"]);
-
 /** Files every purchase got before license tiers, and still gets while no snapshot is saved. */
 const LEGACY_FORMATS: readonly DownloadFormat[] = ["mp3", "wav"];
 
 export function isDownloadFormat(value: string): value is DownloadFormat {
   return (DOWNLOAD_FORMATS as readonly string[]).includes(value);
-}
-
-export function isTier(value: string): value is Tier {
-  return TIERS.has(value);
 }
 
 /** Files a purchase may download, from its saved license terms. Stems are served separately (#52). */
