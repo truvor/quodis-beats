@@ -5,7 +5,6 @@ import { getLicenseTierBySlug } from "@/lib/licenses";
 import { getBeatTitle } from "@/lib/beat-titles";
 import { summarizeTerms } from "@/lib/license-terms";
 import { sampleContractPath } from "@/lib/license-links";
-import { licensePickerEnabled } from "@/lib/feature-flags";
 import { formatCents } from "@/utils/stripe-helpers";
 
 type Props = {
@@ -16,7 +15,7 @@ type Props = {
 const SLUG = /^[a-z0-9-]{1,40}$/;
 
 async function loadTier(slug: string) {
-  if (!licensePickerEnabled() || !SLUG.test(slug)) return null;
+  if (!SLUG.test(slug)) return null;
   return getLicenseTierBySlug(slug);
 }
 
